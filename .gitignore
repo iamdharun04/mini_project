@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+ed_dss_model.pkl
+scaler.pkl
+*.log
+node_modules/
+data.csv

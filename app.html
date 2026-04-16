@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emergency Department Priority Dashboard</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Inter',sans-serif}
+body{background:linear-gradient(135deg,#0f172a,#020617);color:#e5e7eb;min-height:100vh}
+
+header{
+padding:20px 30px;
+display:flex;
+justify-content:space-between;
+align-items:center;
+background:rgba(255,255,255,0.05);
+border-bottom:1px solid rgba(255,255,255,0.1)
+}
+
+header h1{font-size:22px;font-weight:700}
+
+.container{
+padding:20px 30px;
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:20px
+}
+
+.card{
+background:rgba(255,255,255,0.05);
+border:1px solid rgba(255,255,255,0.08);
+border-radius:16px;
+padding:20px;
+box-shadow:0 10px 30px rgba(0,0,0,0.4)
+}
+
+.card h2{margin-bottom:15px;font-size:18px;font-weight:600}
+
+.status-box{
+padding:15px;
+border-radius:12px;
+margin-bottom:10px;
+background:rgba(16,185,129,0.15);
+border:1px solid rgba(16,185,129,0.4)
+}
+
+.controls button{
+width:100%;
+padding:12px;
+border:none;
+border-radius:12px;
+margin-bottom:10px;
+font-weight:600;
+cursor:pointer;
+transition:.2s
+}
+
+.btn-add{background:#2563eb;color:white}
+.btn-add:hover{background:#1d4ed8}
+
+.btn-treat{background:#059669;color:white}
+.btn-treat:hover{background:#047857}
+
+.btn-clear{background:#dc2626;color:white}
+.btn-clear:hover{background:#b91c1c}
+
+.queue{margin:20px 30px}
+
+table{width:100%;border-collapse:collapse}
+
+thead{background:rgba(255,255,255,0.08)}
+
+th,td{padding:14px;text-align:left}
+
+tbody tr{
+border-bottom:1px solid rgba(255,255,255,0.05);
+transition:.3s
+}
+
+tbody tr:hover{background:rgba(255,255,255,0.05)}
+
+.badge{
+padding:5px 10px;
+border-radius:20px;
+font-size:12px;
+font-weight:600
+}
+
+.badge-critical{background:#7f1d1d}
+.badge-urgent{background:#713f12}
+.badge-normal{background:#14532d}
+
+.ai-box{
+margin-top:15px;
+padding:12px;
+border-radius:12px;
+background:rgba(59,130,246,0.15);
+border:1px solid rgba(59,130,246,0.4);
+font-size:14px
+}
+
+.escalated{animation:flash 1s ease 2}
+@keyframes flash{0%{background:#7f1d1d}100%{background:transparent}}
+
+@media(max-width:900px){
+.container{grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🚑 Emergency Department Dashboard</h1>
+<div>Live Priority Queue</div>
+</header>
+
+<div class="container">
+
+<div class="card">
+<h2>Doctor Status</h2>
+<div id="doctorStatus" class="status-box">Doctor Available</div>
+
+<h3 style="margin-bottom:8px">AI Clinical Explanation</h3>
+<div id="aiExplanation" class="ai-box">
+Explanation appears when treatment starts.
+</div>
+</div>
+
+<div class="card controls">
+<h2>Controls</h2>
+<button class="btn-add" onclick="addPatient()">➕ New Patient Arrival</button>
+<button class="btn-treat" onclick="treatNext()">🩺 Treat Next Patient</button>
+<button class="btn-clear" onclick="clearQueue()">🔄 Clear Queue</button>
+</div>
+
+</div>
+
+<div class="queue">
+<div class="card">
+<h2>Waiting Queue (Auto Reorders)</h2>
+
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Patient</th>
+<th>Priority</th>
+<th>Score</th>
+<th>Vitals</th>
+</tr>
+</thead>
+
+<tbody id="queueTable">
+<tr><td colspan="5">No patients waiting.</td></tr>
+</tbody>
+
+</table>
+</div>
+</div>
+
+<script>
+
+let queue = [];
+let counter = 1;
+
+const rank={"Critical":3,"Urgent":2,"Non-Urgent":1};
+
+function random(min,max){
+return Math.floor(Math.random()*(max-min+1))+min;
+}
+
+function complaintSeverity(text){
+text=text.toLowerCase();
+
+const critical=[
+"chest pain","stroke","cardiac",
+"trauma","seizure","bleeding",
+"unconscious","shortness of breath"
+];
+
+const urgent=[
+"fracture","abdominal pain",
+"infection","high fever","vomiting"
+];
+
+for(let k of critical) if(text.includes(k)) return 3;
+for(let k of urgent) if(text.includes(k)) return 2;
+
+return 1;
+}
+
+function randomComplaint(){
+const complaints=[
+"Chest pain","Shortness of breath",
+"Abdominal pain","Minor injury",
+"High fever","Seizure",
+"Bleeding after accident",
+"Vomiting","Headache","Cold symptoms"
+];
+return complaints[random(0,complaints.length-1)];
+}
+
+function addPatient(){
+const complaint=randomComplaint();
+const sev=complaintSeverity(complaint);
+
+let score=Math.min(99, random(40,80)+sev*8);
+
+let category="Non-Urgent";
+if(score>85) category="Critical";
+else if(score>60) category="Urgent";
+
+queue.push({
+name:`Patient ${counter++}`,
+category,
+score,
+complaint,
+vitals:`BP ${random(90,140)}/${random(60,90)} | HR ${random(70,120)} | SpO2 ${random(90,100)}%`,
+escalated:false
+});
+
+sortQueue();
+renderQueue();
+}
+
+function sortQueue(){
+queue.sort((a,b)=>{
+if(rank[b.category]!==rank[a.category]){
+return rank[b.category]-rank[a.category];
+}
+return b.score-a.score;
+});
+}
+
+function updatePatientConditions(){
+queue.forEach(p=>{
+let oldRank=rank[p.category];
+
+p.score=Math.min(99,p.score+random(2,6));
+
+let bpMatch=p.vitals.match(/BP (\d+)\/(\d+)/);
+let hrMatch=p.vitals.match(/HR (\d+)/);
+let spo2Match=p.vitals.match(/SpO2 (\d+)%/);
+
+let sbp=parseInt(bpMatch[1])-random(0,2);
+let dbp=parseInt(bpMatch[2]);
+let hr=parseInt(hrMatch[1])+random(0,4);
+let spo2=parseInt(spo2Match[1])-random(0,1);
+
+sbp=Math.max(70,sbp);
+spo2=Math.max(80,spo2);
+
+p.vitals=`BP ${sbp}/${dbp} | HR ${hr} | SpO2 ${spo2}%`;
+
+if(p.score>85) p.category="Critical";
+else if(p.score>60) p.category="Urgent";
+else p.category="Non-Urgent";
+
+p.escalated=rank[p.category]>oldRank;
+});
+
+sortQueue();
+renderQueue();
+}
+
+function treatNext(){
+if(queue.length===0) return;
+
+let p=queue.shift();
+
+document.getElementById("doctorStatus").innerHTML=
+`Treating: <b>${p.name}</b> (${p.category})`;
+
+document.getElementById("aiExplanation").innerHTML=
+"Generating AI explanation...";
+
+fetch("http://localhost:5050/explain",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+complaint:p.complaint,
+vitals:p.vitals
+})
+})
+.then(res=>res.json())
+.then(data=>{
+document.getElementById("aiExplanation").innerHTML=data.explanation;
+})
+.catch(()=>{
+document.getElementById("aiExplanation").innerHTML="AI explanation unavailable.";
+});
+
+renderQueue();
+}
+
+function clearQueue(){
+queue=[];
+renderQueue();
+document.getElementById("doctorStatus").innerHTML="Doctor Available";
+}
+
+function renderQueue(){
+const tbody=document.getElementById("queueTable");
+tbody.innerHTML="";
+
+if(queue.length===0){
+tbody.innerHTML="<tr><td colspan='5'>No patients waiting.</td></tr>";
+return;
+}
+
+queue.forEach((p,i)=>{
+let badge="badge-normal";
+if(p.category==="Critical") badge="badge-critical";
+if(p.category==="Urgent") badge="badge-urgent";
+
+tbody.innerHTML+=`
+<tr class="${p.escalated?'escalated':''}">
+<td>${i+1}</td>
+<td>${p.name}<br><small>${p.complaint}</small></td>
+<td><span class="badge ${badge}">${p.category}</span></td>
+<td>${p.score}</td>
+<td>${p.vitals}</td>
+</tr>`;
+
+p.escalated=false;
+});
+}
+
+setInterval(updatePatientConditions,4000);
+
+</script>
+
+</body>
+</html>

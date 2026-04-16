@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+streamlit
+joblib
+numpy
+pandas
+scikit-learn
+google-generativeai
+flask
+flask-cors
+groq
